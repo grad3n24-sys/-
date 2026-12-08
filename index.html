@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Мой Дневник — Виджет</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f4f6f8;
+      color: #1f2937;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 16px;
+      transition: all 0.2s ease;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+    .app-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover {
+      background: #1d4ed8;
+    }
+    .btn-secondary {
+      background: #e5e7eb;
+      color: #1f2937;
+    }
+    .btn-secondary:hover {
+      background: #d1d5db;
+    }
+    .btn-edit {
+      background: #dbeafe;
+      color: #1d4ed8;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .btn-danger {
+      background: #fee2e2;
+      color: #b91c1c;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+    .card {
+      background: white;
+      padding: 16px;
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+      margin-bottom: 14px;
+    }
+    .clock-box {
+      text-align: center;
+    }
+    #clock {
+      font-size: 32px;
+      font-weight: 800;
+      color: #2563eb;
+      line-height: 1.1;
+    }
+    #date {
+      color: #6b7280;
+      font-size: 13px;
+      margin-top: 4px;
+      text-transform: capitalize;
+    }
+    textarea, input[type="text"] {
+      width: 100%;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      margin-bottom: 10px;
+    }
+    textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+    .note-item {
+      border-top: 1px solid #f1f5f9;
+      padding: 12px 0;
+    }
+    .note-item:first-child {
+      border-top: none;
+      padding-top: 0;
+    }
+    .note-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .note-heading {
+      font-size: 15px;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+    .note-text {
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #374151;
+    }
+    .note-time {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-top: 6px;
+    }
+    .empty {
+      color: #9ca3af;
+      font-size: 13px;
+      text-align: center;
+      margin: 8px 0;
+    }
+
+    /* Компактный режим виджета */
+    body.widget-mode {
+      max-width: 340px;
+      padding: 10px;
+      background: transparent;
+    }
+    body.widget-mode .card {
+      padding: 12px;
+      margin-bottom: 10px;
+      border-radius: 14px;
+    }
+    body.widget-mode #clock {
+      font-size: 26px;
+    }
+    body.widget-mode .app-title {
+      display: none;
+    }
+    body.widget-mode textarea {
+      min-height: 56px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <h1 class="app-title">Мой Дневник</h1>
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="toggleQuickAddBtn" onclick="toggleQuickAdd()">+ Заметка</button>
+      <button class="btn btn-secondary" id="toggleWidgetBtn" onclick="toggleWidget()">Виджет</button>
+    </div>
+  </div>
+
+  <div class="card clock-box">
+    <div id="clock">00:00:00</div>
+    <div id="date">Загрузка даты...</div>
+  </div>
+
+  <div class="card editor-card" id="editorCard">
+    <input type="text" id="noteTitleInput" placeholder="Заголовок (необязательно)...">
+    <textarea id="noteInput" placeholder="Напиши заметку или мысль..."></textarea>
+    <button class="btn" onclick="addNote()">Сохранить заметку</button>
+  </div>
+
+  <div class="card">
+    <div id="notesList"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'my_notes_widget_v2';
+    let editingId = null;
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent = now.toLocaleTimeString('ru-RU');
+      document.getElementById('date').textContent = now.toLocaleDateString('ru-RU', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long'
+      });
+    }
+
+    function getNotes() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveNotes(notes) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    }
+
+    function addNote() {
+      const titleInput = document.getElementById('noteTitleInput');
+      const textInput = document.getElementById('noteInput');
+      const title = titleInput.value.trim();
+      const text = textInput.value.trim();
+
+      if (!title && !text) return;
+
+      const notes = getNotes();
+      notes.unshift({
+        id: Date.now(),
+        title,
+        text,
+        createdAt: new Date().toLocaleString('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      });
+
+      saveNotes(notes);
+      titleInput.value = '';
+      textInput.value = '';
+      renderNotes();
+    }
+
+    function startEdit(id) {
+      editingId = id;
+      renderNotes();
+    }
+
+    function cancelEdit() {
+      editingId = null;
+      renderNotes();
+    }
+
+    function saveEdit(id) {
+      const titleEl = document.getElementById(`edit-title-${id}`);
+      const textEl = document.getElementById(`edit-text-${id}`);
+      const newTitle = titleEl.value.trim();
+      const newText = textEl.value.trim();
+
+      if (!newTitle && !newText) return;
+
+      const notes = getNotes().map(note => {
+        if (note.id === id) {
+          return {
+            ...note,
+            title: newTitle,
+            text: newText,
+            updatedAt: new Date().toLocaleString('ru-RU', {
+              day: '2-digit',
+              month: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit'
+            })
+          };
+        }
+        return note;
+      });
+
+      editingId = null;
+      saveNotes(notes);
+      renderNotes();
+    }
+
+    function deleteNote(id) {
+      if (editingId === id) editingId = null;
+      const notes = getNotes().filter(note => note.id !== id);
+      saveNotes(notes);
+      renderNotes();
+    }
+
+    function renderNotes() {
+      const list = document.getElementById('notesList');
+      const notes = getNotes();
+
+      if (notes.length === 0) {
+        list.innerHTML = '<div class="empty">Пока нет заметок</div>';
+        return;
+      }
+
+      list.innerHTML = notes.map(note => {
+        if (note.id === editingId) {
+          return `
+            <div class="note-item">
+              <input type="text" id="edit-title-${note.id}" value="${escapeAttr(note.title || '')}" placeholder="Заголовок...">
+              <textarea id="edit-text-${note.id}" placeholder="Текст заметки...">${escapeHtml(note.text || '')}</textarea>
+              <div class="btn-row">
+                <button class="btn" onclick="saveEdit(${note.id})">Сохранить</button>
+                <button class="btn btn-secondary" onclick="cancelEdit()">Отмена</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const metaText = note.updatedAt
+          ? `${note.createdAt} · изм. ${note.updatedAt}`
+          : note.createdAt;
+
+        return `
+          <div class="note-item">
+            <div class="note-header">
+              <div>
+                ${note.title ? `<div class="note-heading">${escapeHtml(note.title)}</div>` : ''}
+                ${note.text ? `<div class="note-text">${escapeHtml(note.text)}</div>` : ''}
+                <div class="note-time">${metaText}</div>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-edit" onclick="startEdit(${note.id})">Изм.</button>
+                <button class="btn btn-danger" onclick="deleteNote(${note.id})">✕</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/'/g, '&#39;');
+    }
+
+    function toggleWidget() {
+      document.body.classList.toggle('widget-mode');
+      const isWidget = document.body.classList.contains('widget-mode');
+      document.getElementById('toggleWidgetBtn').textContent = isWidget ? 'Полный вид' : 'Виджет';
+    }
+
+    function toggleQuickAdd() {
+      const editor = document.getElementById('editorCard');
+      const isHidden = editor.style.display === 'none';
+      editor.style.display = isHidden ? 'block' : 'none';
+    }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+    renderNotes();
+  </script>
+
+</body>
+</html>
