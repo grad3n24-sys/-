@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Мой Дневник — Виджет</title>
+  <title>Мой Дневник — Таймер и Напоминания</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#2563eb">
   <style>
     * {
       box-sizing: border-box;
@@ -66,12 +69,23 @@
       padding: 6px 10px;
       font-size: 12px;
     }
+    .btn-success {
+      background: #dcfce7;
+      color: #15803d;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
     .card {
       background: white;
       padding: 16px;
       border-radius: 16px;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
       margin-bottom: 14px;
+    }
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 10px 0;
     }
     .clock-box {
       text-align: center;
@@ -88,7 +102,30 @@
       margin-top: 4px;
       text-transform: capitalize;
     }
-    textarea, input[type="text"] {
+    .timer-display {
+      text-align: center;
+      font-size: 36px;
+      font-weight: 800;
+      color: #111827;
+      margin: 8px 0 12px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .timer-custom {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .timer-custom input[type="number"] {
+      width: 84px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    textarea, input[type="text"], input[type="datetime-local"] {
       width: 100%;
       border: 1px solid #d1d5db;
       border-radius: 10px;
@@ -101,15 +138,28 @@
       min-height: 76px;
       resize: vertical;
     }
-    .note-item {
+    .reminder-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .reminder-form input[type="text"] {
+      flex: 1 1 180px;
+      margin-bottom: 0;
+    }
+    .reminder-form input[type="datetime-local"] {
+      flex: 0 1 205px;
+      margin-bottom: 0;
+    }
+    .item-row {
       border-top: 1px solid #f1f5f9;
       padding: 12px 0;
     }
-    .note-item:first-child {
+    .item-row:first-child {
       border-top: none;
       padding-top: 0;
     }
-    .note-header {
+    .item-top {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -128,10 +178,51 @@
       word-break: break-word;
       color: #374151;
     }
-    .note-time {
+    .meta-time {
       font-size: 11px;
       color: #9ca3af;
       margin-top: 6px;
+    }
+    .reminder-time {
+      font-size: 12px;
+      font-weight: 600;
+      color: #2563eb;
+      margin-top: 4px;
+    }
+    .reminder-done {
+      text-decoration: line-through;
+      color: #9ca3af;
+    }
+    .reminder-due-badge {
+      display: inline-block;
+      background: #fef3c7;
+      color: #b45309;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+    .alert-banner {
+      display: none;
+      background: #1d4ed8;
+      color: white;
+      padding: 14px 16px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);
+    }
+    .alert-banner.active {
+      display: block;
+    }
+    .alert-title {
+      font-weight: 800;
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+    .alert-text {
+      font-size: 14px;
+      margin-bottom: 10px;
     }
     .empty {
       color: #9ca3af;
@@ -154,11 +245,14 @@
     body.widget-mode #clock {
       font-size: 26px;
     }
-    body.widget-mode .app-title {
-      display: none;
+    body.widget-mode .timer-display {
+      font-size: 28px;
     }
-    body.widget-mode textarea {
-      min-height: 56px;
+    body.widget-mode .app-title,
+    body.widget-mode .editor-card,
+    body.widget-mode .reminder-card-form,
+    body.widget-mode .timer-custom {
+      display: none;
     }
   </style>
 </head>
@@ -167,9 +261,16 @@
   <div class="topbar">
     <h1 class="app-title">Мой Дневник</h1>
     <div class="btn-row">
-      <button class="btn btn-secondary" id="toggleQuickAddBtn" onclick="toggleQuickAdd()">+ Заметка</button>
+      <button class="btn btn-secondary" onclick="requestNotifPermission()">Уведомления</button>
+      <button class="btn btn-secondary" onclick="toggleQuickAdd()">+ Заметка</button>
       <button class="btn btn-secondary" id="toggleWidgetBtn" onclick="toggleWidget()">Виджет</button>
     </div>
+  </div>
+
+  <div class="alert-banner" id="alertBanner">
+    <div class="alert-title" id="alertBannerTitle">⏰ Время вышло!</div>
+    <div class="alert-text" id="alertBannerText"></div>
+    <button class="btn btn-secondary" onclick="dismissAlertBanner()">Понятно</button>
   </div>
 
   <div class="card clock-box">
@@ -177,20 +278,131 @@
     <div id="date">Загрузка даты...</div>
   </div>
 
+  <div class="card">
+    <h2 class="section-title">Таймер</h2>
+    <div class="timer-display" id="timerDisplay">05:00</div>
+    <div class="btn-row" style="justify-content: center;">
+      <button class="btn" id="timerStartBtn" onclick="toggleTimer()">Старт</button>
+      <button class="btn btn-secondary" onclick="resetTimer()">Сброс</button>
+    </div>
+    <div class="timer-custom" style="justify-content: center;">
+      <button class="btn btn-secondary" onclick="setTimerMinutes(5)">5 мин</button>
+      <button class="btn btn-secondary" onclick="setTimerMinutes(15)">15 мин</button>
+      <button class="btn btn-secondary" onclick="setTimerMinutes(25)">25 мин</button>
+      <input type="number" id="customMinutesInput" min="1" max="999" placeholder="Мин">
+      <button class="btn btn-secondary" onclick="applyCustomMinutes()">Задать</button>
+    </div>
+  </div>
+
+  <div class="card reminder-card-form">
+    <h2 class="section-title">Напоминания</h2>
+    <div class="reminder-form">
+      <input type="text" id="reminderTextInput" placeholder="О чем напомнить...">
+      <input type="datetime-local" id="reminderTimeInput">
+      <button class="btn" onclick="addReminder()">Поставить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">Список напоминаний</h2>
+    <div id="remindersList"></div>
+  </div>
+
   <div class="card editor-card" id="editorCard">
+    <h2 class="section-title">Новая заметка</h2>
     <input type="text" id="noteTitleInput" placeholder="Заголовок (необязательно)...">
     <textarea id="noteInput" placeholder="Напиши заметку или мысль..."></textarea>
     <button class="btn" onclick="addNote()">Сохранить заметку</button>
   </div>
 
   <div class="card">
+    <h2 class="section-title">Заметки</h2>
     <div id="notesList"></div>
   </div>
 
   <script>
-    const STORAGE_KEY = 'my_notes_widget_v2';
-    let editingId = null;
+    const NOTES_KEY = 'my_notes_widget_v2';
+    const REMINDERS_KEY = 'my_reminders_widget_v1';
+    let editingNoteId = null;
+    let editingReminderId = null;
 
+    /* --- ТАЙМЕР --- */
+    let initialSeconds = 5 * 60;
+    let remainingSeconds = 5 * 60;
+    let timerRunning = false;
+    let timerInterval = null;
+
+    function formatTimer(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function renderTimer() {
+      document.getElementById('timerDisplay').textContent = formatTimer(remainingSeconds);
+      document.getElementById('timerStartBtn').textContent = timerRunning ? 'Пауза' : 'Старт';
+    }
+
+    function setTimerMinutes(mins) {
+      pauseTimer();
+      const clamped = Math.max(1, Math.min(999, Number(mins) || 5));
+      initialSeconds = clamped * 60;
+      remainingSeconds = initialSeconds;
+      renderTimer();
+    }
+
+    function applyCustomMinutes() {
+      const input = document.getElementById('customMinutesInput');
+      const val = parseInt(input.value, 10);
+      if (!val || val < 1) return;
+      setTimerMinutes(val);
+      input.value = '';
+    }
+
+    function startTimer() {
+      if (timerRunning) return;
+      if (remainingSeconds <= 0) {
+        remainingSeconds = initialSeconds;
+      }
+      timerRunning = true;
+      renderTimer();
+      timerInterval = setInterval(() => {
+        remainingSeconds -= 1;
+        if (remainingSeconds <= 0) {
+          remainingSeconds = 0;
+          pauseTimer();
+          renderTimer();
+          showAlert('Таймер завершен!', 'Отсчет времени дошел до конца.');
+          return;
+        }
+        renderTimer();
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      timerRunning = false;
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      renderTimer();
+    }
+
+    function toggleTimer() {
+      if (timerRunning) {
+        pauseTimer();
+      } else {
+        startTimer();
+      }
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      remainingSeconds = initialSeconds;
+      renderTimer();
+    }
+
+    /* --- ЧАСЫ И ОПОВЕЩЕНИЯ --- */
     function updateClock() {
       const now = new Date();
       document.getElementById('clock').textContent = now.toLocaleTimeString('ru-RU');
@@ -199,18 +411,245 @@
         day: 'numeric',
         month: 'long'
       });
+      checkReminders(now);
     }
 
+    function setDefaultReminderTime() {
+      const input = document.getElementById('reminderTimeInput');
+      if (!input || input.value) return;
+      const soon = new Date(Date.now() + 5 * 60 * 1000);
+      soon.setSeconds(0, 0);
+      const pad = n => String(n).padStart(2, '0');
+      input.value = `${soon.getFullYear()}-${pad(soon.getMonth() + 1)}-${pad(soon.getDate())}T${pad(soon.getHours())}:${pad(soon.getMinutes())}`;
+    }
+
+    function playBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.6);
+      } catch {
+        // Игнорируем, если звук заблокирован браузером
+      }
+    }
+
+    function requestNotifPermission() {
+      if (!('Notification' in window)) {
+        alert('Этот браузер не поддерживает системные уведомления.');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') {
+          new Notification('Мой Дневник', { body: 'Уведомления включены!' });
+        }
+      });
+    }
+
+    function showAlert(title, text) {
+      document.getElementById('alertBannerTitle').textContent = title;
+      document.getElementById('alertBannerText').textContent = text;
+      document.getElementById('alertBanner').classList.add('active');
+      playBeep();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body: text });
+      }
+    }
+
+    function dismissAlertBanner() {
+      document.getElementById('alertBanner').classList.remove('active');
+    }
+
+    /* --- НАПОМИНАНИЯ --- */
+    function getReminders() {
+      try {
+        return JSON.parse(localStorage.getItem(REMINDERS_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveReminders(reminders) {
+      localStorage.setItem(REMINDERS_KEY, JSON.stringify(reminders));
+    }
+
+    function addReminder() {
+      const textInput = document.getElementById('reminderTextInput');
+      const timeInput = document.getElementById('reminderTimeInput');
+      const text = textInput.value.trim();
+      const targetTime = new Date(timeInput.value).getTime();
+
+      if (!text || Number.isNaN(targetTime)) return;
+
+      const reminders = getReminders();
+      reminders.push({
+        id: Date.now(),
+        text,
+        time: targetTime,
+        done: false,
+        triggered: false
+      });
+
+      reminders.sort((a, b) => a.time - b.time);
+      saveReminders(reminders);
+      textInput.value = '';
+      timeInput.value = '';
+      setDefaultReminderTime();
+      renderReminders();
+    }
+
+    function toggleReminderDone(id) {
+      const reminders = getReminders().map(r =>
+        r.id === id ? { ...r, done: !r.done } : r
+      );
+      saveReminders(reminders);
+      renderReminders();
+    }
+
+    function startEditReminder(id) {
+      editingReminderId = id;
+      renderReminders();
+    }
+
+    function cancelEditReminder() {
+      editingReminderId = null;
+      renderReminders();
+    }
+
+    function saveEditReminder(id) {
+      const textEl = document.getElementById(`edit-rem-text-${id}`);
+      const timeEl = document.getElementById(`edit-rem-time-${id}`);
+      const newText = textEl.value.trim();
+      const newTime = new Date(timeEl.value).getTime();
+
+      if (!newText || Number.isNaN(newTime)) return;
+
+      const reminders = getReminders().map(r => {
+        if (r.id === id) {
+          return {
+            ...r,
+            text: newText,
+            time: newTime,
+            triggered: newTime > Date.now() ? false : r.triggered
+          };
+        }
+        return r;
+      });
+
+      reminders.sort((a, b) => a.time - b.time);
+      editingReminderId = null;
+      saveReminders(reminders);
+      renderReminders();
+    }
+
+    function deleteReminder(id) {
+      if (editingReminderId === id) editingReminderId = null;
+      const reminders = getReminders().filter(r => r.id !== id);
+      saveReminders(reminders);
+      renderReminders();
+    }
+
+    function checkReminders(now) {
+      const currentMs = now.getTime();
+      const reminders = getReminders();
+      let changed = false;
+      const dueTexts = [];
+
+      for (const r of reminders) {
+        if (!r.done && !r.triggered && r.time <= currentMs) {
+          r.triggered = true;
+          changed = true;
+          dueTexts.push(r.text);
+        }
+      }
+
+      if (changed) {
+        saveReminders(reminders);
+        renderReminders();
+        if (dueTexts.length > 0) {
+          showAlert('⏰ Время напоминания!', dueTexts.join(' • '));
+        }
+      }
+    }
+
+    function formatDateTimeLocal(ms) {
+      const d = new Date(ms);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function renderReminders() {
+      const list = document.getElementById('remindersList');
+      const reminders = getReminders();
+
+      if (reminders.length === 0) {
+        list.innerHTML = '<div class="empty">Пока нет напоминаний</div>';
+        return;
+      }
+
+      list.innerHTML = reminders.map(r => {
+        if (r.id === editingReminderId) {
+          return `
+            <div class="item-row">
+              <input type="text" id="edit-rem-text-${r.id}" value="${escapeAttr(r.text)}">
+              <input type="datetime-local" id="edit-rem-time-${r.id}" value="${formatDateTimeLocal(r.time)}">
+              <div class="btn-row">
+                <button class="btn" onclick="saveEditReminder(${r.id})">Сохранить</button>
+                <button class="btn btn-secondary" onclick="cancelEditReminder()">Отмена</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const formattedTime = new Date(r.time).toLocaleString('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+
+        const badge = (!r.done && r.triggered)
+          ? '<span class="reminder-due-badge">Время пришло</span>'
+          : '';
+
+        return `
+          <div class="item-row">
+            <div class="item-top">
+              <div>
+                <div class="note-text ${r.done ? 'reminder-done' : ''}">${escapeHtml(r.text)}${badge}</div>
+                <div class="reminder-time">🕒 ${formattedTime}</div>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-success" onclick="toggleReminderDone(${r.id})">${r.done ? 'Вернуть' : 'Готово'}</button>
+                <button class="btn btn-edit" onclick="startEditReminder(${r.id})">Изм.</button>
+                <button class="btn btn-danger" onclick="deleteReminder(${r.id})">✕</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* --- ЗАМЕТКИ --- */
     function getNotes() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        return JSON.parse(localStorage.getItem(NOTES_KEY)) || [];
       } catch {
         return [];
       }
     }
 
     function saveNotes(notes) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+      localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
     }
 
     function addNote() {
@@ -240,17 +679,17 @@
       renderNotes();
     }
 
-    function startEdit(id) {
-      editingId = id;
+    function startEditNote(id) {
+      editingNoteId = id;
       renderNotes();
     }
 
-    function cancelEdit() {
-      editingId = null;
+    function cancelEditNote() {
+      editingNoteId = null;
       renderNotes();
     }
 
-    function saveEdit(id) {
+    function saveEditNote(id) {
       const titleEl = document.getElementById(`edit-title-${id}`);
       const textEl = document.getElementById(`edit-text-${id}`);
       const newTitle = titleEl.value.trim();
@@ -275,13 +714,13 @@
         return note;
       });
 
-      editingId = null;
+      editingNoteId = null;
       saveNotes(notes);
       renderNotes();
     }
 
     function deleteNote(id) {
-      if (editingId === id) editingId = null;
+      if (editingNoteId === id) editingNoteId = null;
       const notes = getNotes().filter(note => note.id !== id);
       saveNotes(notes);
       renderNotes();
@@ -297,14 +736,14 @@
       }
 
       list.innerHTML = notes.map(note => {
-        if (note.id === editingId) {
+        if (note.id === editingNoteId) {
           return `
-            <div class="note-item">
+            <div class="item-row">
               <input type="text" id="edit-title-${note.id}" value="${escapeAttr(note.title || '')}" placeholder="Заголовок...">
               <textarea id="edit-text-${note.id}" placeholder="Текст заметки...">${escapeHtml(note.text || '')}</textarea>
               <div class="btn-row">
-                <button class="btn" onclick="saveEdit(${note.id})">Сохранить</button>
-                <button class="btn btn-secondary" onclick="cancelEdit()">Отмена</button>
+                <button class="btn" onclick="saveEditNote(${note.id})">Сохранить</button>
+                <button class="btn btn-secondary" onclick="cancelEditNote()">Отмена</button>
               </div>
             </div>
           `;
@@ -315,15 +754,15 @@
           : note.createdAt;
 
         return `
-          <div class="note-item">
-            <div class="note-header">
+          <div class="item-row">
+            <div class="item-top">
               <div>
                 ${note.title ? `<div class="note-heading">${escapeHtml(note.title)}</div>` : ''}
                 ${note.text ? `<div class="note-text">${escapeHtml(note.text)}</div>` : ''}
-                <div class="note-time">${metaText}</div>
+                <div class="meta-time">${metaText}</div>
               </div>
               <div class="btn-row">
-                <button class="btn btn-edit" onclick="startEdit(${note.id})">Изм.</button>
+                <button class="btn btn-edit" onclick="startEditNote(${note.id})">Изм.</button>
                 <button class="btn btn-danger" onclick="deleteNote(${note.id})">✕</button>
               </div>
             </div>
@@ -356,13 +795,17 @@
       editor.style.display = isHidden ? 'block' : 'none';
     }
 
+    renderTimer();
+    setDefaultReminderTime();
     setInterval(updateClock, 1000);
     updateClock();
+    renderReminders();
     renderNotes();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
   </script>
 
 </body>
 </html>
-<link rel="manifest" href="./manifest.json">
-  <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#2563eb">
